@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Encoding Converter Demo</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+            line-height: 1.5;
+            font-weight: 400;
+            color-scheme: dark;
+            color: rgba(255, 255, 255, 0.87);
+            background-color: #0f172a;
+        }
+
+        body {
+            margin: 0;
+            display: flex;
+            place-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+        }
+
+        #app {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem;
+            text-align: center;
+            width: 100%;
+        }
+
+        .card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 3rem;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 2rem;
+            background: linear-gradient(to right, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+        }
+
+        .drop-zone {
+            border: 2px dashed rgba(129, 140, 248, 0.3);
+            border-radius: 16px;
+            padding: 3rem;
+            margin: 2rem 0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.03);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .drop-zone:hover,
+        .drop-zone.active {
+            background: rgba(129, 140, 248, 0.05);
+            border-color: #818cf8;
+        }
+
+        .drop-zone svg {
+            width: 64px;
+            height: 64px;
+            color: #818cf8;
+        }
+
+        .file-list {
+            margin-top: 2rem;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .file-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .status-pending {
+            background: rgba(234, 179, 8, 0.2);
+            color: #eab308;
+        }
+
+        .status-done {
+            background: rgba(34, 197, 94, 0.2);
+            color: #22c55e;
+        }
+
+        button {
+            border-radius: 12px;
+            border: none;
+            padding: 0.8em 2em;
+            font-size: 1rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            background: #334155;
+            box-shadow: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div class="card">
+            <h1>CSV Encoding Converter</h1>
+            <p>GA4などのUTF-8 CSVをExcel用(Shift-JIS)に一括変換します。<br><small>※デモ版（ライブラリCDN経由接続）</small></p>
+
+            <div id="dropZone" class="drop-zone">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+                </svg>
+                <p>ファイルをここにドロップ</p>
+            </div>
+            <div id="fileList" class="file-list"></div>
+            <button id="convertBtn" disabled>一括変換して保存</button>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/encoding-japanese@2.0.0/encoding.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileList = document.getElementById('fileList');
+        const convertBtn = document.getElementById('convertBtn');
+        let selectedFiles = [];
+
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('active'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('active'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('active');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        function handleFiles(files) {
+            selectedFiles = [...selectedFiles, ...Array.from(files).filter(f => f.name.endsWith('.csv'))];
+            render();
+        }
+
+        function render() {
+            fileList.innerHTML = selectedFiles.map(f => `
+                <div class="file-item">
+                    <span>${f.name}</span>
+                    <span class="status-badge ${f.status === 'done' ? 'status-done' : 'status-pending'}">
+                        ${f.status === 'done' ? '完了' : '待機中'}
+                    </span>
+                </div>
+            `).join('');
+            convertBtn.disabled = selectedFiles.length === 0;
+        }
+
+        convertBtn.addEventListener('click', async () => {
+            const zip = new JSZip();
+            for (let i = 0; i < selectedFiles.length; i++) {
+                const file = selectedFiles[i];
+                const arrayBuffer = await file.arrayBuffer();
+                const uint8Array = new Uint8Array(arrayBuffer);
+                const converted = Encoding.convert(uint8Array, { to: 'SJIS', from: Encoding.detect(uint8Array), type: 'uint8' });
+                zip.file(file.name.replace('.csv', '_sjis.csv'), converted);
+                selectedFiles[i].status = 'done';
+                render();
+            }
+            const content = await zip.generateAsync({
+                type: 'blob',
+                compression: 'DEFLATE',
+                compressionOptions: { level: 6 }
+            });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(content);
+            link.download = 'converted.zip';
+            link.click();
+        });
+    </script>
+</body>
+
+</html>
